@@ -1,0 +1,18 @@
+# SwiftPM and generated app bundles
+/.build/
+/.swiftpm/
+/dist/
+
+# Xcode build, test and user-local data
+/DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcresult/
+
+# macOS and local environment files
+.DS_Store
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
