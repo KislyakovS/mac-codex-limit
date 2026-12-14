@@ -54,18 +54,22 @@ private func decode(_ json: String) throws -> QuotaSnapshot {
 @Test func menuDisplaysPartialWindowsAndLocalTime() throws {
     let partial = try decode(#"{"rateLimits":{"primary":{"usedPercent":28}}}"#)
     let single = MenuPresentation(snapshot: partial, failure: nil, isRefreshing: false, retryAt: nil)
-    #expect(single.title == "— 72%")
-    #expect(single.rows.count == 1)
-    #expect(single.rows.first?.reset == nil)
+    #expect(single.shortWindow.percent == "—")
+    #expect(single.rows.last?.label == "Основное окно")
+    #expect(single.rows.last?.percent == "72%")
+    #expect(single.rows.last?.reset == nil)
     let quota = try decode(#"{"rateLimits":{"primary":{"usedPercent":28,"windowDurationMins":1555,"resetsAt":3600},"secondary":{"usedPercent":66,"windowDurationMins":10080,"resetsAt":86400}}}"#)
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = try #require(TimeZone(secondsFromGMT: 3 * 3600))
     let local = MenuPresentation(snapshot: quota, failure: nil, isRefreshing: false, retryAt: nil,
                                  now: Date(timeIntervalSince1970: 0), calendar: calendar)
-    #expect(local.title == "1д 1ч 55м 72% · 7д 34%")
-    #expect(local.rows[0].reset == "04:00")
-    #expect(local.rows[1].reset?.contains("03:00") == true)
-    #expect(local.rows[1].reset != "03:00")
+    #expect(local.shortWindow.remaining == nil)
+    #expect(local.visibleWeek?.percent == "34%")
+    #expect(local.weekResetsTomorrow)
+    #expect(local.rows[1].reset == "Сброс завтра в 03:00")
+    #expect(local.rows.last?.label == "1 д 1 ч 55 м")
+    #expect(local.rows.last?.reset == "Сброс сегодня в 04:00")
+    #expect(Set(local.rows.map(\.id)).count == local.rows.count)
 }
 
 @Test(arguments: [LimitsFailure.launch, .authorization, .unavailable, .temporary, .incompatible])
@@ -79,17 +83,19 @@ func menuShowsEachErrorWithAndWithoutSnapshot(_ error: LimitsFailure) throws {
     case .launch: "Не удалось запустить Codex CLI"
     case .authorization: "Войдите в Codex"
     case .unavailable: "Codex не вернул данные об основной квоте"
-    case .temporary: "Не удалось обновить лимиты. Следующая попытка в"
+    case .temporary: "Не удалось обновить лимиты. Следующая попытка:"
     case .incompatible: "Эта версия Codex CLI несовместима"
     }
     #expect(empty.status.hasPrefix(expected))
     #expect(stale.status.hasPrefix(expected))
-    #expect(empty.title == "Codex —")
+    #expect(empty.shortWindow.percent == "—")
     #expect(empty.lastSuccess == nil)
-    #expect(empty.rows.isEmpty)
-    #expect(start.title == "Codex …")
-    #expect(stale.title == "5ч 72%*")
+    #expect(empty.rows.allSatisfy { $0.remaining == nil })
+    #expect(start.status == "Обновление…")
+    #expect(start.isRefreshing)
+    #expect(stale.shortWindow.percent == "72%")
     #expect(stale.isStale)
     #expect(stale.lastSuccess == fresh.lastSuccess)
-    #expect(fresh.title == "5ч 72%")
+    #expect(fresh.shortWindow.percent == "72%")
+    #expect(!fresh.isStale)
 }

@@ -4,37 +4,23 @@ import Observation
 import SwiftUI
 
 @main
-struct CodexLimitsApp: App {
-    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-
-    var body: some Scene {
-        MenuBarExtra {
-            let view = delegate.presentation
-            ForEach(view.rows) { row in
-                Text(row.reset.map { "\(row.summary) — сброс в \($0)" } ?? row.summary)
-            }
-            if !view.rows.isEmpty { Divider() }
-            Text("Последнее успешное обновление: \(view.lastSuccess ?? "—")")
-            if view.isStale { Text("Данные устарели") }
-            Text(view.status)
-            if delegate.coordinator.failure != nil && delegate.coordinator.isRefreshing { Text("Обновление…") }
-            Divider()
-            Button("Обновить сейчас") { delegate.coordinator.refreshNow() }
-                .disabled(delegate.coordinator.isRefreshing)
-            Button("Настроить путь к Codex…", action: delegate.chooseExecutable)
-            Divider()
-            Button("Выйти") { NSApp.terminate(nil) }
-        } label: {
-            Text(delegate.presentation.title)
-        }
-        .menuBarExtraStyle(.menu)
+enum CodexLimitsApp {
+    @MainActor static func main() {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.setActivationPolicy(.accessory)
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
     }
 }
 
 @MainActor @Observable
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private static let pathKey = "CodexExecutablePath"
     let coordinator = RefreshCoordinator(client: CodexClient(), executable: UserDefaults.standard.string(forKey: pathKey))
+    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private var popover: NSPopover?
+    @ObservationIgnored private var clickMonitors: [Any] = []
     private var clockRevision = 0
     private var panel: NSOpenPanel?
     private var quitting = false
@@ -47,11 +33,86 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if let button = statusItem.button {
+            button.image = Brand.mark
+            button.imagePosition = .imageLeft
+            button.target = self
+            button.action = #selector(togglePopover)
+        }
+        observeStatus()
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
         for name in [Notification.Name.NSSystemTimeZoneDidChange, .NSCalendarDayChanged, .NSSystemClockDidChange] {
             NotificationCenter.default.addObserver(self, selector: #selector(clockChanged), name: name, object: nil)
         }
         coordinator.start()
+    }
+
+    private func observeStatus() {
+        withObservationTracking {
+            if let button = statusItem.button { StatusReadout.update(button, with: presentation) }
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.observeStatus() }
+        }
+    }
+
+    @objc private func togglePopover() {
+        if let popover, popover.isShown {
+            popover.performClose(nil)
+            return
+        }
+        guard let button = statusItem.button else { return }
+
+        // Measure the new content before AppKit chooses an edge. Replacing the
+        // host on a previously shown popover can reuse its old placement.
+        let popup = NSPopover()
+        let host = NSHostingController(rootView: LimitsPopover(delegate: self))
+        host.sizingOptions.insert(.preferredContentSize)
+        popup.contentViewController = host
+        popup.contentSize = host.sizeThatFits(in: CGSize(width: LimitsPopover.width, height: .greatestFiniteMagnitude))
+        popup.behavior = .transient
+        popup.delegate = self
+        popover = popup
+        popup.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        if popup.isShown { monitorOutsideClicks() }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        if let closed = notification.object as? NSPopover, popover === closed {
+            stopMonitoringClicks()
+            popover = nil
+        }
+    }
+
+    private func monitorOutsideClicks() {
+        stopMonitoringClicks()
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        // Local events cover this app; global events cover the desktop and other apps.
+        if let local = NSEvent.addLocalMonitorForEvents(matching: clicks, handler: { [weak self] event in
+            let point = event.window?.convertPoint(toScreen: event.locationInWindow) ?? NSEvent.mouseLocation
+            self?.closePopoverIfOutside(point)
+            return event
+        }) {
+            clickMonitors.append(local)
+        }
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] _ in
+            self?.closePopoverIfOutside(NSEvent.mouseLocation)
+        }) {
+            clickMonitors.append(global)
+        }
+    }
+
+    private func closePopoverIfOutside(_ point: NSPoint) {
+        guard let popover, popover.isShown else { return }
+        if popover.contentViewController?.view.window?.frame.contains(point) == true { return }
+        // Let the status button toggle the popover itself on mouse-up.
+        if let button = statusItem.button, let window = button.window,
+           window.convertToScreen(button.convert(button.bounds, to: nil)).contains(point) { return }
+        popover.performClose(nil)
+    }
+
+    private func stopMonitoringClicks() {
+        clickMonitors.forEach(NSEvent.removeMonitor)
+        clickMonitors.removeAll()
     }
 
     @objc nonisolated private func didWake() {
@@ -64,6 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc nonisolated private func clockChanged() { didWake() }
 
     func chooseExecutable() {
+        popover?.performClose(nil)
         if let panel { panel.makeKeyAndOrderFront(nil); return }
         let picker = NSOpenPanel()
         picker.title = "Настроить путь к Codex"
@@ -91,6 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !quitting else { return .terminateLater }
         quitting = true
+        stopMonitoringClicks()
         Task {
             await coordinator.shutdown()
             sender.reply(toApplicationShouldTerminate: true)
