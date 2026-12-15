@@ -57,9 +57,12 @@ private func result(at time: TimeInterval, remaining: Double = 72, reset: TimeIn
     try await until { !model.isRefreshing }
     clock.advance(to: 380)
     model.refreshNow()
+    #expect(model.isRefreshing)
     try await until { await client.calls == 3 }
+    #expect(model.snapshot?.receivedAt.timeIntervalSince1970 == 300)
     await client.finish(result(at: 380, reset: 460))
     try await until { !model.isRefreshing }
+    #expect(model.snapshot?.receivedAt.timeIntervalSince1970 == 380)
     #expect(model.automaticDeadline?.timeIntervalSince1970 == 460)
     clock.advance(to: 460)
     model.didWake()

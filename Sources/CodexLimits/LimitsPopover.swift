@@ -88,8 +88,7 @@ struct LimitsPopover: View {
                     Text("Обновлено: \(lastSuccess)")
                 }
                 if view.isStale { Text("Данные устарели").fontWeight(.semibold) }
-                if view.hasError || view.isRefreshing || view.lastSuccess == nil { Text(view.status) }
-                if view.hasError && view.isRefreshing { Text("Обновление…") }
+                if view.hasError || (!view.isRefreshing && view.lastSuccess == nil) { Text(view.status) }
             }
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
@@ -97,8 +96,21 @@ struct LimitsPopover: View {
             .padding(.bottom, 4)
 
             VStack(spacing: 0) {
-                Button("Обновить сейчас", action: delegate.coordinator.refreshNow)
-                    .disabled(view.isRefreshing)
+                Button(action: delegate.coordinator.refreshNow) {
+                    HStack {
+                        Text("Обновить сейчас")
+                        Spacer(minLength: 8)
+                        if view.isRefreshing {
+                            ProgressView()
+                                .progressViewStyle(.circular)
+                                .controlSize(.mini)
+                                .frame(width: 16, height: 16)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
+                .accessibilityValue(view.isRefreshing ? "Обновление…" : "")
+                .disabled(view.isRefreshing)
                 Button("Настроить путь к Codex…", action: delegate.chooseExecutable)
                 Button("Выйти") { NSApp.terminate(nil) }
             }
