@@ -6,6 +6,7 @@ public struct MenuPresentation {
         public let label: String
         public let remaining: Double?
         public let reset: String?
+        public let resetCountdown: String?
         public let isCritical: Bool
 
         public var percent: String { remaining.map { "\(Self.rounded($0))%" } ?? "—" }
@@ -51,9 +52,17 @@ public struct MenuPresentation {
             return "Сброс \(timestamp(date))"
         }
         func row(_ window: QuotaWindow?, id: String, label: String, threshold: Int? = nil) -> Row {
-            Row(id: id, label: label, remaining: window?.remaining,
-                reset: window?.reset.map(resetLabel),
-                isCritical: threshold.map { limit in window.map { Row.rounded($0.remaining) <= limit } ?? false } ?? false)
+            let isCritical = if let window, let threshold { Row.rounded(window.remaining) <= threshold } else { false }
+            let reset = window?.reset
+            let countdown = reset.flatMap { date -> String? in
+                let seconds = date.timeIntervalSince(now)
+                guard isCritical, seconds > 0,
+                      let minutes = Int(exactly: (seconds / 60).rounded(.up)) else { return nil }
+                let components = [(minutes / 60, "ч"), (minutes % 60, "м")]
+                return components.filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: " ")
+            }
+            return Row(id: id, label: label, remaining: window?.remaining,
+                       reset: reset.map(resetLabel), resetCountdown: countdown, isCritical: isCritical)
         }
 
         let windows = snapshot?.windows ?? []
@@ -98,6 +107,10 @@ public struct MenuPresentation {
 
     private static func duration(_ minutes: Int?, position: QuotaWindow.Position) -> String {
         guard let minutes else { return position == .primary ? "Основное окно" : "Дополнительное окно" }
+        return minutesLabel(minutes)
+    }
+
+    private static func minutesLabel(_ minutes: Int) -> String {
         let components = [(minutes / 1440, "д"), (minutes % 1440 / 60, "ч"), (minutes % 60, "м")]
         return components.filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: " ")
     }

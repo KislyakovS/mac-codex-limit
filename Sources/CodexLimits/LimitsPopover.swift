@@ -32,10 +32,18 @@ enum StatusReadout {
         append(view.shortWindow.percent,
                color: view.shortWindow.isCritical ? Brand.critical : view.shortWindow.remaining == nil ? .secondaryLabelColor : nil)
         var description = "Лимиты Codex. 5 часов: \(view.shortWindow.remaining == nil ? "нет данных" : view.shortWindow.percent)"
+        if let countdown = view.shortWindow.resetCountdown {
+            append("\u{2002}\(countdown)", size: 10)
+            description += ", до сброса \(countdown)"
+        }
         if let week = view.visibleWeek {
             append("  │  ", size: 10, color: .tertiaryLabelColor)
             append(week.percent, color: week.isCritical ? Brand.critical : nil)
             description += ". 7 дней: \(week.percent)"
+            if let countdown = week.resetCountdown {
+                append("\u{2002}\(countdown)", size: 10)
+                description += ", до сброса \(countdown)"
+            }
             if view.weekResetsTomorrow {
                 append(" ")
                 let attachment = NSTextAttachment()

@@ -72,6 +72,26 @@ private func decode(_ json: String) throws -> QuotaSnapshot {
     #expect(Set(local.rows.map(\.id)).count == local.rows.count)
 }
 
+@Test func onlyCriticalWindowsWithFutureResetsShowCountdowns() throws {
+    let quota = try decode(#"{"rateLimits":{"primary":{"usedPercent":85,"windowDurationMins":300,"resetsAt":3601},"secondary":{"usedPercent":70,"windowDurationMins":10080,"resetsAt":90900}}}"#)
+    func presentation(_ snapshot: QuotaSnapshot, now: TimeInterval) -> MenuPresentation {
+        MenuPresentation(snapshot: snapshot, failure: nil, isRefreshing: false, retryAt: nil,
+                         now: Date(timeIntervalSince1970: now))
+    }
+    let initial = presentation(quota, now: 0)
+    #expect(initial.shortWindow.resetCountdown == "1 ч 1 м")
+    #expect(initial.visibleWeek?.resetCountdown == "25 ч 15 м")
+    #expect(presentation(quota, now: 3600).shortWindow.resetCountdown == "1 м")
+    #expect(presentation(quota, now: 3601).shortWindow.resetCountdown == nil)
+
+    let partial = try decode(#"{"rateLimits":{"primary":{"usedPercent":84,"windowDurationMins":300,"resetsAt":3601},"secondary":{"usedPercent":70,"windowDurationMins":10080}}}"#)
+    let view = presentation(partial, now: 0)
+    #expect(!view.shortWindow.isCritical)
+    #expect(view.shortWindow.resetCountdown == nil)
+    #expect(view.visibleWeek?.isCritical == true)
+    #expect(view.visibleWeek?.resetCountdown == nil)
+}
+
 @Test(arguments: [LimitsFailure.launch, .authorization, .unavailable, .temporary, .incompatible])
 func menuShowsEachErrorWithAndWithoutSnapshot(_ error: LimitsFailure) throws {
     let quota = try decode(#"{"rateLimits":{"primary":{"usedPercent":28,"windowDurationMins":300}}}"#)

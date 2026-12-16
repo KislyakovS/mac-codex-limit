@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var popover: NSPopover?
     @ObservationIgnored private var clickMonitors: [Any] = []
+    @ObservationIgnored private var countdownTimer: Timer?
     private var clockRevision = 0
     private var panel: NSOpenPanel?
     private var quitting = false
@@ -49,11 +50,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func observeStatus() {
         withObservationTracking {
-            if let button = statusItem.button { StatusReadout.update(button, with: presentation) }
+            let view = presentation
+            if let button = statusItem.button { StatusReadout.update(button, with: view) }
+            updateCountdownTimer(needed: view.shortWindow.resetCountdown != nil || view.visibleWeek?.resetCountdown != nil)
         } onChange: { [weak self] in
             Task { @MainActor in self?.observeStatus() }
         }
     }
+
+    private func updateCountdownTimer(needed: Bool) {
+        guard needed, !quitting else {
+            countdownTimer?.invalidate()
+            countdownTimer = nil
+            return
+        }
+        guard countdownTimer == nil else { return }
+        // Refresh the displayed countdown without requesting a new quota snapshot.
+        let timer = Timer(timeInterval: 30, target: self, selector: #selector(tickCountdown(_:)),
+                          userInfo: nil, repeats: true)
+        RunLoop.main.add(timer, forMode: .common)
+        countdownTimer = timer
+    }
+
+    @objc private func tickCountdown(_ timer: Timer) { clockRevision &+= 1 }
 
     @objc private func togglePopover() {
         if let popover, popover.isShown {
@@ -153,6 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !quitting else { return .terminateLater }
         quitting = true
+        updateCountdownTimer(needed: false)
         stopMonitoringClicks()
         Task {
             await coordinator.shutdown()
