@@ -52,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         withObservationTracking {
             let view = presentation
             if let button = statusItem.button { StatusReadout.update(button, with: view) }
-            updateCountdownTimer(needed: view.shortWindow.resetCountdown != nil || view.visibleWeek?.resetCountdown != nil)
+            updateCountdownTimer(needed: view.shortWindow?.resetCountdown != nil || view.visibleWeek?.resetCountdown != nil)
         } onChange: { [weak self] in
             Task { @MainActor in self?.observeStatus() }
         }

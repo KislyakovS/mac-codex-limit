@@ -54,7 +54,7 @@ private func decode(_ json: String) throws -> QuotaSnapshot {
 @Test func menuDisplaysPartialWindowsAndLocalTime() throws {
     let partial = try decode(#"{"rateLimits":{"primary":{"usedPercent":28}}}"#)
     let single = MenuPresentation(snapshot: partial, failure: nil, isRefreshing: false, retryAt: nil)
-    #expect(single.shortWindow.percent == "—")
+    #expect(single.shortWindow?.percent == "—")
     #expect(single.rows.last?.label == "Основное окно")
     #expect(single.rows.last?.percent == "72%")
     #expect(single.rows.last?.reset == nil)
@@ -63,7 +63,7 @@ private func decode(_ json: String) throws -> QuotaSnapshot {
     calendar.timeZone = try #require(TimeZone(secondsFromGMT: 3 * 3600))
     let local = MenuPresentation(snapshot: quota, failure: nil, isRefreshing: false, retryAt: nil,
                                  now: Date(timeIntervalSince1970: 0), calendar: calendar)
-    #expect(local.shortWindow.remaining == nil)
+    #expect(local.shortWindow?.remaining == nil)
     #expect(local.visibleWeek?.percent == "34%")
     #expect(local.weekResetsTomorrow)
     #expect(local.rows[1].reset == "Сброс завтра в 03:00")
@@ -79,17 +79,30 @@ private func decode(_ json: String) throws -> QuotaSnapshot {
                          now: Date(timeIntervalSince1970: now))
     }
     let initial = presentation(quota, now: 0)
-    #expect(initial.shortWindow.resetCountdown == "1 ч 1 м")
-    #expect(initial.visibleWeek?.resetCountdown == "25 ч 15 м")
-    #expect(presentation(quota, now: 3600).shortWindow.resetCountdown == "1 м")
-    #expect(presentation(quota, now: 3601).shortWindow.resetCountdown == nil)
+    #expect(initial.shortWindow?.resetCountdown == "1 ч 1 м")
+    #expect(initial.visibleWeek?.resetCountdown == "1 д 1 ч")
+    #expect(presentation(quota, now: 3600).shortWindow?.resetCountdown == "1 м")
+    #expect(presentation(quota, now: 3601).shortWindow?.resetCountdown == nil)
 
     let partial = try decode(#"{"rateLimits":{"primary":{"usedPercent":84,"windowDurationMins":300,"resetsAt":3601},"secondary":{"usedPercent":70,"windowDurationMins":10080}}}"#)
     let view = presentation(partial, now: 0)
-    #expect(!view.shortWindow.isCritical)
-    #expect(view.shortWindow.resetCountdown == nil)
+    #expect(view.shortWindow?.isCritical == false)
+    #expect(view.shortWindow?.resetCountdown == nil)
     #expect(view.visibleWeek?.isCritical == true)
     #expect(view.visibleWeek?.resetCountdown == nil)
+}
+
+@Test(arguments: [
+    (86_340.0, "23 ч 59 м"),
+    (86_400.0, "1 д"),
+    (88_200.0, "1 д"),
+    (183_600.0, "2 д 3 ч")
+])
+func weeklyCountdownDropsMinutesWhenItShowsDays(seconds: Double, expected: String) throws {
+    let quota = try decode(#"{"rateLimits":{"primary":{"usedPercent":90,"windowDurationMins":10080,"resetsAt":\#(seconds)}}}"#)
+    let view = MenuPresentation(snapshot: quota, failure: nil, isRefreshing: false, retryAt: nil,
+                                now: Date(timeIntervalSince1970: 0))
+    #expect(view.visibleWeek?.resetCountdown == expected)
 }
 
 @Test(arguments: [LimitsFailure.launch, .authorization, .unavailable, .temporary, .incompatible])
@@ -108,14 +121,14 @@ func menuShowsEachErrorWithAndWithoutSnapshot(_ error: LimitsFailure) throws {
     }
     #expect(empty.status.hasPrefix(expected))
     #expect(stale.status.hasPrefix(expected))
-    #expect(empty.shortWindow.percent == "—")
+    #expect(empty.shortWindow?.percent == "—")
     #expect(empty.lastSuccess == nil)
     #expect(empty.rows.allSatisfy { $0.remaining == nil })
     #expect(start.status == "Обновление…")
     #expect(start.isRefreshing)
-    #expect(stale.shortWindow.percent == "72%")
+    #expect(stale.shortWindow?.percent == "72%")
     #expect(stale.isStale)
     #expect(stale.lastSuccess == fresh.lastSuccess)
-    #expect(fresh.shortWindow.percent == "72%")
+    #expect(fresh.shortWindow?.percent == "72%")
     #expect(!fresh.isStale)
 }

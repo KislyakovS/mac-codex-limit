@@ -14,7 +14,7 @@ public struct MenuPresentation {
         fileprivate static func rounded(_ remaining: Double) -> Int { Int(remaining.rounded()) }
     }
 
-    public let shortWindow: Row
+    public let shortWindow: Row?
     public let visibleWeek: Row?
     public let weekResetsTomorrow: Bool
     public let rows: [Row]
@@ -58,8 +58,7 @@ public struct MenuPresentation {
                 let seconds = date.timeIntervalSince(now)
                 guard isCritical, seconds > 0,
                       let minutes = Int(exactly: (seconds / 60).rounded(.up)) else { return nil }
-                let components = [(minutes / 60, "ч"), (minutes % 60, "м")]
-                return components.filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: " ")
+                return Self.minutesLabel(minutes >= 1440 ? minutes - minutes % 60 : minutes)
             }
             return Row(id: id, label: label, remaining: window?.remaining,
                        reset: reset.map(resetLabel), resetCountdown: countdown, isCritical: isCritical)
@@ -71,7 +70,7 @@ public struct MenuPresentation {
         let shortRow = row(short, id: "five-hours", label: "5 часов", threshold: 15)
         let weekRow = row(week, id: "week", label: "7 дней", threshold: 30)
         let resetsTomorrow = week?.reset.map(isTomorrow) ?? false
-        shortWindow = shortRow
+        shortWindow = week?.remaining == 0 ? nil : shortRow
         visibleWeek = weekRow.isCritical || resetsTomorrow ? weekRow : nil
         weekResetsTomorrow = resetsTomorrow
 

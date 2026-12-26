@@ -29,15 +29,18 @@ enum StatusReadout {
         }
         // The native button adds only a narrow gap after the template image.
         append("\u{2004}")
-        append(view.shortWindow.percent,
-               color: view.shortWindow.isCritical ? Brand.critical : view.shortWindow.remaining == nil ? .secondaryLabelColor : nil)
-        var description = "Лимиты Codex. 5 часов: \(view.shortWindow.remaining == nil ? "нет данных" : view.shortWindow.percent)"
-        if let countdown = view.shortWindow.resetCountdown {
-            append("\u{2002}\(countdown)", size: 10)
-            description += ", до сброса \(countdown)"
+        var description = "Лимиты Codex"
+        if let short = view.shortWindow {
+            append(short.percent,
+                   color: short.isCritical ? Brand.critical : short.remaining == nil ? .secondaryLabelColor : nil)
+            description += ". 5 часов: \(short.remaining == nil ? "нет данных" : short.percent)"
+            if let countdown = short.resetCountdown {
+                append("\u{2002}\(countdown)", size: 10)
+                description += ", до сброса \(countdown)"
+            }
         }
         if let week = view.visibleWeek {
-            append("  │  ", size: 10, color: .tertiaryLabelColor)
+            if view.shortWindow != nil { append("  │  ", size: 10, color: .tertiaryLabelColor) }
             append(week.percent, color: week.isCritical ? Brand.critical : nil)
             description += ". 7 дней: \(week.percent)"
             if let countdown = week.resetCountdown {
