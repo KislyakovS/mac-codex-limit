@@ -7,7 +7,7 @@ let package = Package(
     products: [.executable(name: "CodexLimits", targets: ["CodexLimits"])],
     targets: [
         .target(name: "LimitsCore"),
-        .executableTarget(name: "CodexLimits", dependencies: ["LimitsCore"], resources: [.copy("Resources/OpenAIMark.svg")]),
+        .executableTarget(name: "CodexLimits", dependencies: ["LimitsCore"], resources: [.copy("Resources/LimitsMark.svg")]),
         .testTarget(name: "LimitsCoreTests", dependencies: ["LimitsCore"], resources: [.copy("Fixtures")])
     ]
 )

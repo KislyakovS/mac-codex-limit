@@ -5,8 +5,8 @@ import SwiftUI
 @MainActor
 enum Brand {
     static let mark: NSImage = {
-        let url = Bundle.main.url(forResource: "OpenAIMark", withExtension: "svg")
-            ?? Bundle.module.url(forResource: "OpenAIMark", withExtension: "svg")
+        let url = Bundle.main.url(forResource: "LimitsMark", withExtension: "svg")
+            ?? Bundle.module.url(forResource: "LimitsMark", withExtension: "svg")
         let image = url.flatMap { NSImage(contentsOf: $0) } ?? NSImage()
         image.size = NSSize(width: 16, height: 16)
         image.isTemplate = true
